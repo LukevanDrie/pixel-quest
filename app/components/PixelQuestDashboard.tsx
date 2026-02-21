@@ -1,74 +1,59 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Mic, MicOff, Zap, RefreshCw, Volume2 } from 'lucide-react';
+import { Mic, MicOff, Zap, RotateCcw, Radio } from 'lucide-react';
 import PixelAvatar, { AvatarState } from './PixelAvatar';
 import QuestLog, { Task } from './QuestLog';
 
-// ─── Mock AI processor ────────────────────────────────────────────────────────
+// ─── Mock AI — intel processor ────────────────────────────────────────────────
 
 const CATEGORY_KEYWORDS: Record<string, string[]> = {
-  '[WERK]': ['meeting', 'rapport', 'email', 'collega', 'baas', 'project', 'deadline', 'presentatie', 'kantoor', 'werk', 'bellen', 'call', 'vergadering', 'boss', 'report', 'office', 'team'],
-  '[PRIVE]': ['familie', 'thuis', 'boodschappen', 'huis', 'kinderen', 'verjaardag', 'vakantie', 'schoonmaken', 'koken', 'home', 'groceries', 'birthday', 'family', 'clean'],
+  '[WERK]':       ['meeting', 'rapport', 'email', 'collega', 'baas', 'project', 'deadline', 'presentatie', 'kantoor', 'werk', 'bellen', 'call', 'vergadering', 'boss', 'report', 'office', 'team'],
+  '[PRIVE]':      ['familie', 'thuis', 'boodschappen', 'huis', 'kinderen', 'verjaardag', 'vakantie', 'schoonmaken', 'koken', 'home', 'groceries', 'birthday', 'family', 'clean'],
   '[GEZONDHEID]': ['sporten', 'dokter', 'afspraak', 'gym', 'eten', 'slaap', 'medicijn', 'sport', 'doctor', 'health', 'exercise', 'sleep'],
-  '[FINANCE]': ['rekening', 'belasting', 'betalen', 'geld', 'bank', 'factuur', 'invoice', 'money', 'pay', 'tax'],
-  '[LEREN]': ['studeren', 'lezen', 'cursus', 'boek', 'tutorial', 'onderzoek', 'learn', 'study', 'read', 'research', 'course'],
+  '[FINANCE]':    ['rekening', 'belasting', 'betalen', 'geld', 'bank', 'factuur', 'invoice', 'money', 'pay', 'tax'],
+  '[INTEL]':      ['studeren', 'lezen', 'cursus', 'boek', 'tutorial', 'onderzoek', 'learn', 'study', 'read', 'research', 'course'],
 };
 
 function detectCategory(text: string): string {
   const lower = text.toLowerCase();
-  for (const [cat, keywords] of Object.entries(CATEGORY_KEYWORDS)) {
-    if (keywords.some((kw) => lower.includes(kw))) return cat;
+  for (const [cat, kws] of Object.entries(CATEGORY_KEYWORDS)) {
+    if (kws.some(kw => lower.includes(kw))) return cat;
   }
   return '[MISC]';
 }
 
 function detectPriority(text: string): Task['priority'] {
   const lower = text.toLowerCase();
-  const highWords = ['urgent', 'dringend', 'asap', 'vandaag', 'today', 'nu', 'now', 'deadline', 'kritiek', 'critical', 'belangrijk', 'important', '!!!', 'zo snel'];
-  const lowWords = ['misschien', 'ooit', 'maybe', 'someday', 'later', 'eventueel', 'mogelijk', 'would be nice', 'kunnen we'];
-  if (highWords.some((w) => lower.includes(w))) return 'HIGH';
-  if (lowWords.some((w) => lower.includes(w))) return 'LOW';
+  const high = ['urgent', 'dringend', 'asap', 'vandaag', 'today', 'nu', 'now', 'deadline', 'kritiek', 'critical', 'belangrijk', 'important', '!!!', 'zo snel'];
+  const low  = ['misschien', 'ooit', 'maybe', 'someday', 'later', 'eventueel', 'mogelijk', 'would be nice', 'kunnen we'];
+  if (high.some(w => lower.includes(w))) return 'HIGH';
+  if (low.some(w => lower.includes(w)))  return 'LOW';
   return 'MED';
 }
 
-function extractTasks(rawText: string): Task[] {
-  if (!rawText.trim()) return [];
-
-  const sentences = rawText
+function extractTasks(raw: string): Task[] {
+  if (!raw.trim()) return [];
+  const sentences = raw
     .replace(/[.!?]+/g, '.\n')
     .split('\n')
-    .map((s) => s.trim())
-    .filter((s) => s.length > 8);
+    .map(s => s.trim())
+    .filter(s => s.length > 8);
 
-  // De-duplicate and clean
   const unique = [...new Set(sentences)];
+  const xpMap  = { HIGH: 20, MED: 10, LOW: 5 };
 
-  return unique.slice(0, 12).map((sentence, i) => {
-    const priority = detectPriority(sentence);
-    const category = detectCategory(sentence);
-
-    // Clean up sentence
-    let text = sentence
-      .replace(/^[-*•·]\s*/, '')
-      .replace(/^\d+\.\s*/, '')
-      .trim();
-
-    // Capitalize first letter
+  return unique.slice(0, 12).map((s, i) => {
+    const priority = detectPriority(s);
+    const category = detectCategory(s);
+    let text = s.replace(/^[-*•·]\s*/, '').replace(/^\d+\.\s*/, '').trim();
     text = text.charAt(0).toUpperCase() + text.slice(1);
-
-    // Remove trailing period
     text = text.replace(/\.$/, '');
-
-    const xpByPriority = { HIGH: 20, MED: 10, LOW: 5 };
-
     return {
       id: `task-${Date.now()}-${i}`,
-      text,
+      text, priority, category,
       completed: false,
-      priority,
-      xpReward: xpByPriority[priority],
-      category,
+      xpReward: xpMap[priority],
     };
   });
 }
@@ -81,21 +66,18 @@ interface ISpeechRecognition extends EventTarget {
   lang: string;
   start(): void;
   stop(): void;
-  onstart: ((this: ISpeechRecognition, ev: Event) => unknown) | null;
-  onend: ((this: ISpeechRecognition, ev: Event) => unknown) | null;
+  onstart:  ((this: ISpeechRecognition, ev: Event) => unknown) | null;
+  onend:    ((this: ISpeechRecognition, ev: Event) => unknown) | null;
   onresult: ((this: ISpeechRecognition, ev: ISpeechRecognitionEvent) => unknown) | null;
-  onerror: ((this: ISpeechRecognition, ev: ISpeechRecognitionErrorEvent) => unknown) | null;
+  onerror:  ((this: ISpeechRecognition, ev: ISpeechRecognitionErrorEvent) => unknown) | null;
 }
-
 interface ISpeechRecognitionEvent extends Event {
   resultIndex: number;
   results: SpeechRecognitionResultList;
 }
-
 interface ISpeechRecognitionErrorEvent extends Event {
   error: string;
 }
-
 declare global {
   interface Window {
     SpeechRecognition: new () => ISpeechRecognition;
@@ -103,194 +85,171 @@ declare global {
   }
 }
 
-// ─── Main Dashboard ───────────────────────────────────────────────────────────
+// ─── Dashboard ────────────────────────────────────────────────────────────────
 
 export default function PixelQuestDashboard() {
-  const [dumpText, setDumpText] = useState('');
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [avatarState, setAvatarState] = useState<AvatarState>('neutral');
-  const [xp, setXp] = useState(0);
-  const [level, setLevel] = useState(1);
-  const [isListening, setIsListening] = useState(false);
-  const [isProcessing, setIsProcessing] = useState(false);
+  const [dumpText,      setDumpText]      = useState('');
+  const [tasks,         setTasks]         = useState<Task[]>([]);
+  const [avatarState,   setAvatarState]   = useState<AvatarState>('neutral');
+  const [xp,            setXp]            = useState(0);
+  const [level,         setLevel]         = useState(1);
+  const [isListening,   setIsListening]   = useState(false);
+  const [isProcessing,  setIsProcessing]  = useState(false);
   const [speechSupported, setSpeechSupported] = useState(false);
-  const [statusMessage, setStatusMessage] = useState('SYSTEM READY');
-  const [currentTime, setCurrentTime] = useState('');
+  const [statusMsg,     setStatusMsg]     = useState('SYSTEM ONLINE');
+  const [statusOk,      setStatusOk]      = useState(true);
+  const [currentTime,   setCurrentTime]   = useState('');
 
   const recognitionRef = useRef<ISpeechRecognition | null>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // Clock
   useEffect(() => {
-    const update = () => {
-      setCurrentTime(new Date().toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
-    };
-    update();
-    const id = setInterval(update, 1000);
+    const tick = () => setCurrentTime(
+      new Date().toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    );
+    tick();
+    const id = setInterval(tick, 1000);
     return () => clearInterval(id);
   }, []);
 
-  // Speech recognition init
+  // Speech API init
   useEffect(() => {
-    const SpeechRecognitionAPI =
-      typeof window !== 'undefined'
-        ? window.SpeechRecognition || window.webkitSpeechRecognition
-        : null;
+    const API = typeof window !== 'undefined'
+      ? (window.SpeechRecognition || window.webkitSpeechRecognition)
+      : null;
+    if (!API) return;
 
-    if (SpeechRecognitionAPI) {
-      setSpeechSupported(true);
-      const recognition = new SpeechRecognitionAPI();
-      recognition.continuous = true;
-      recognition.interimResults = true;
-      recognition.lang = 'nl-NL';
+    setSpeechSupported(true);
+    const rec = new API();
+    rec.continuous      = true;
+    rec.interimResults  = true;
+    rec.lang            = 'nl-NL';
 
-      let finalTranscript = '';
+    let finalSoFar = '';
 
-      recognition.onstart = () => {
-        finalTranscript = dumpText;
-        setIsListening(true);
-        setAvatarState('listening');
-        setStatusMessage('MIC ACTIVE - SPEAK NOW...');
-      };
-
-      recognition.onresult = (event: ISpeechRecognitionEvent) => {
-        let interim = '';
-        let newFinal = '';
-
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          const transcript = event.results[i][0].transcript;
-          if (event.results[i].isFinal) {
-            newFinal += transcript + ' ';
-          } else {
-            interim += transcript;
-          }
-        }
-
-        finalTranscript += newFinal;
-        setDumpText(finalTranscript + interim);
-      };
-
-      recognition.onerror = (event: ISpeechRecognitionErrorEvent) => {
-        console.error('Speech error:', event.error);
-        setIsListening(false);
-        setAvatarState(tasks.length > 0 ? 'overwhelmed' : 'neutral');
-        setStatusMessage(`MIC ERROR: ${event.error.toUpperCase()}`);
-      };
-
-      recognition.onend = () => {
-        setIsListening(false);
-        if (tasks.length > 0) {
-          setAvatarState('overwhelmed');
-        } else {
-          setAvatarState('neutral');
-        }
-        setStatusMessage('MIC STOPPED');
-        setTimeout(() => setStatusMessage('SYSTEM READY'), 2000);
-      };
-
-      recognitionRef.current = recognition;
-    }
-
-    return () => {
-      recognitionRef.current?.stop();
+    rec.onstart = () => {
+      finalSoFar = dumpText;
+      setIsListening(true);
+      setAvatarState('listening');
+      setStatusMsg('AUDIO FEED ACTIVE');
+      setStatusOk(true);
     };
+
+    rec.onresult = (ev: ISpeechRecognitionEvent) => {
+      let interim = '';
+      let newFinal = '';
+      for (let i = ev.resultIndex; i < ev.results.length; i++) {
+        const t = ev.results[i][0].transcript;
+        if (ev.results[i].isFinal) newFinal += t + ' ';
+        else interim += t;
+      }
+      finalSoFar += newFinal;
+      setDumpText(finalSoFar + interim);
+    };
+
+    rec.onerror = (ev: ISpeechRecognitionErrorEvent) => {
+      setIsListening(false);
+      setAvatarState(tasks.length > 0 ? 'overwhelmed' : 'neutral');
+      setStatusMsg(`MIC ERROR: ${ev.error.toUpperCase()}`);
+      setStatusOk(false);
+    };
+
+    rec.onend = () => {
+      setIsListening(false);
+      setAvatarState(tasks.length > 0 ? 'overwhelmed' : 'neutral');
+      setStatusMsg('FEED TERMINATED');
+      setStatusOk(true);
+      setTimeout(() => { setStatusMsg('SYSTEM ONLINE'); setStatusOk(true); }, 2000);
+    };
+
+    recognitionRef.current = rec;
+    return () => rec.stop();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Keep dumpText in sync for speech recognition closure
-  useEffect(() => {
-    if (recognitionRef.current && !isListening) {
-      // No-op; just tracking
-    }
-  }, [dumpText, isListening]);
-
   const toggleListening = () => {
     if (!recognitionRef.current) return;
-
-    if (isListening) {
-      recognitionRef.current.stop();
-    } else {
-      try {
-        recognitionRef.current.start();
-      } catch (e) {
-        console.error('Could not start recognition', e);
-      }
+    if (isListening) recognitionRef.current.stop();
+    else {
+      try { recognitionRef.current.start(); }
+      catch (e) { console.error(e); }
     }
   };
 
-  const processChaos = () => {
+  const processIntel = () => {
     if (!dumpText.trim()) {
-      setStatusMessage('ERROR: INPUT BUFFER EMPTY');
-      setTimeout(() => setStatusMessage('SYSTEM READY'), 2000);
+      setStatusMsg('ERROR: INTEL BUFFER EMPTY');
+      setStatusOk(false);
+      setTimeout(() => { setStatusMsg('SYSTEM ONLINE'); setStatusOk(true); }, 2500);
       return;
     }
-
     setIsProcessing(true);
-    setStatusMessage('PROCESSING CHAOS...');
+    setStatusMsg('PROCESSING INTEL...');
+    setStatusOk(true);
 
-    // Simulate AI processing delay
     setTimeout(() => {
       const newTasks = extractTasks(dumpText);
-
-      if (newTasks.length === 0) {
-        setStatusMessage('ERROR: COULD NOT PARSE INPUT');
-        setTimeout(() => setStatusMessage('SYSTEM READY'), 2000);
+      if (!newTasks.length) {
+        setStatusMsg('ERROR: PARSE FAILURE');
+        setStatusOk(false);
+        setTimeout(() => { setStatusMsg('SYSTEM ONLINE'); setStatusOk(true); }, 2500);
         setIsProcessing(false);
         return;
       }
-
       setTasks(newTasks);
       setAvatarState('overwhelmed');
       setIsProcessing(false);
-      setStatusMessage(`${newTasks.length} QUESTS GENERATED`);
-      setTimeout(() => setStatusMessage('SYSTEM READY'), 3000);
-    }, 800);
+      setStatusMsg(`${newTasks.length} OBJECTIVES GENERATED`);
+      setStatusOk(true);
+      setTimeout(() => { setStatusMsg('SYSTEM ONLINE'); setStatusOk(true); }, 3000);
+    }, 700);
   };
 
-  const toggleTask = useCallback(
-    (id: string) => {
-      setTasks((prev) => {
-        const task = prev.find((t) => t.id === id);
-        if (!task) return prev;
+  const toggleTask = useCallback((id: string) => {
+    setTasks(prev => {
+      const task = prev.find(t => t.id === id);
+      if (!task) return prev;
+      const completing = !task.completed;
 
-        const isCompleting = !task.completed;
+      if (completing) {
+        setXp(prevXp => {
+          const newXp  = prevXp + task.xpReward;
+          const newLvl = Math.floor(newXp / 100) + 1;
+          setLevel(prevLvl => {
+            if (newLvl > prevLvl) {
+              setStatusMsg(`LEVEL UP — RANK ${newLvl}`);
+              setStatusOk(true);
+              setTimeout(() => { setStatusMsg('SYSTEM ONLINE'); setStatusOk(true); }, 3000);
+            }
+            return newLvl;
+          });
+          return newXp;
+        });
 
-        if (isCompleting) {
-          // Grant XP
-          const newXp = xp + task.xpReward;
-          const newLevel = Math.floor(newXp / 100) + 1;
-          setXp(newXp);
-          if (newLevel > level) {
-            setLevel(newLevel);
-            setStatusMessage(`LEVEL UP! LVL ${newLevel}`);
-            setTimeout(() => setStatusMessage('SYSTEM READY'), 3000);
-          } else {
-            setStatusMessage(`+${task.xpReward} XP EARNED!`);
-            setTimeout(() => setStatusMessage('SYSTEM READY'), 2000);
-          }
+        setAvatarState('happy');
+        setStatusMsg(`+${task.xpReward} XP — OBJECTIVE SECURED`);
+        setStatusOk(true);
 
-          setAvatarState('happy');
-          setTimeout(() => {
-            setTasks((current) => {
-              const remaining = current.filter((t) => !t.completed || t.id === id);
-              const stillHasOpen = remaining.some((t) => !t.completed && t.id !== id);
-              setAvatarState(stillHasOpen ? 'overwhelmed' : 'neutral');
-              return current;
-            });
-          }, 800);
-        }
+        setTimeout(() => {
+          setTasks(curr => {
+            const remaining = curr.filter(t => !t.completed || t.id === id);
+            const hasOpen   = remaining.some(t => !t.completed && t.id !== id);
+            setAvatarState(hasOpen ? 'overwhelmed' : 'neutral');
+            setStatusMsg('SYSTEM ONLINE');
+            setStatusOk(true);
+            return curr;
+          });
+        }, 700);
+      }
 
-        return prev.map((t) => (t.id === id ? { ...t, completed: isCompleting } : t));
-      });
-    },
-    [xp, level]
-  );
+      return prev.map(t => t.id === id ? { ...t, completed: completing } : t);
+    });
+  }, []);
 
   const deleteTask = useCallback((id: string) => {
-    setTasks((prev) => {
-      const next = prev.filter((t) => t.id !== id);
-      if (next.length === 0) setAvatarState('neutral');
-      else if (next.every((t) => t.completed)) setAvatarState('neutral');
+    setTasks(prev => {
+      const next = prev.filter(t => t.id !== id);
+      if (!next.length || next.every(t => t.completed)) setAvatarState('neutral');
       return next;
     });
   }, []);
@@ -299,92 +258,133 @@ export default function PixelQuestDashboard() {
     setTasks([]);
     setDumpText('');
     setAvatarState('neutral');
-    setStatusMessage('MEMORY CLEARED');
-    setTimeout(() => setStatusMessage('SYSTEM READY'), 2000);
+    setStatusMsg('MEMORY WIPED');
+    setStatusOk(true);
+    setTimeout(() => { setStatusMsg('SYSTEM ONLINE'); setStatusOk(true); }, 2000);
   };
 
-  const pendingTasks = tasks.filter((t) => !t.completed).length;
+  const pending = tasks.filter(t => !t.completed).length;
 
   return (
-    <div
-      style={{
-        minHeight: '100vh',
-        padding: '16px',
-        maxWidth: 1200,
-        margin: '0 auto',
-      }}
-    >
-      {/* ── Title bar ── */}
-      <div
-        className="pixel-border"
-        style={{
-          backgroundColor: '#0d0d2a',
-          padding: '8px 16px',
-          marginBottom: 16,
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <span style={{ fontSize: 7, color: '#4a4a6a', fontFamily: 'monospace' }}>▓▒░</span>
-          <span style={{ fontSize: 11, color: 'var(--accent-cyan)', letterSpacing: '0.15em', textShadow: '0 0 10px #00ffff' }}>
-            PIXEL QUEST
-          </span>
-          <span style={{ fontSize: 9, color: 'var(--text-dim)', letterSpacing: '0.1em' }}>
-            BRAIN DUMP v1.0
-          </span>
-          <span style={{ fontSize: 7, color: '#4a4a6a', fontFamily: 'monospace' }}>░▒▓</span>
+    <div style={{
+      minHeight: '100vh',
+      display: 'flex',
+      flexDirection: 'column',
+      padding: '12px 16px',
+      maxWidth: 1280,
+      margin: '0 auto',
+      gap: 10,
+    }}>
+
+      {/* ══ TOP BAR ══ */}
+      <header style={{
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        borderBottom: '1px solid var(--border-mid)',
+        paddingBottom: 10,
+      }}>
+        {/* Logo */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          {/* Accent stripe */}
+          <div style={{ width: 4, height: 28, backgroundColor: 'var(--accent)', flexShrink: 0 }} />
+          <div>
+            <div style={{
+              fontFamily: 'var(--font-ui)',
+              fontWeight: 700,
+              fontSize: 20,
+              letterSpacing: '0.2em',
+              color: 'var(--text-bright)',
+              lineHeight: 1,
+              textTransform: 'uppercase',
+            }}>
+              Brain Dump
+            </div>
+            <div style={{
+              fontFamily: 'var(--font-mono)',
+              fontSize: 9,
+              color: 'var(--accent)',
+              letterSpacing: '0.25em',
+              marginTop: 2,
+            }}>
+              FIELD INTEL PROCESSOR // v2.0
+            </div>
+          </div>
         </div>
 
-        <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
-          <span style={{ fontSize: 7, color: 'var(--accent-green)', fontFamily: 'monospace' }}>
-            {statusMessage}
-            {statusMessage !== 'SYSTEM READY' && <span className="animate-blink"> _</span>}
-          </span>
-          <span style={{ fontSize: 7, color: 'var(--text-dim)', fontFamily: 'monospace' }}>
+        {/* Right side — status + clock */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
+          {/* Status indicator */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div
+              className={statusMsg !== 'SYSTEM ONLINE' ? 'anim-blink' : ''}
+              style={{
+                width: 6, height: 6,
+                borderRadius: '50%',
+                backgroundColor: statusOk ? 'var(--status-ok)' : 'var(--status-danger)',
+                boxShadow: `0 0 6px ${statusOk ? 'var(--status-ok)' : 'var(--status-danger)'}`,
+              }}
+            />
+            <span style={{
+              fontFamily: 'var(--font-mono)',
+              fontSize: 10,
+              color: statusOk ? 'var(--text-secondary)' : 'var(--status-danger)',
+              letterSpacing: '0.1em',
+            }}>
+              {statusMsg}
+            </span>
+          </div>
+
+          {/* Separator */}
+          <div style={{ width: 1, height: 20, backgroundColor: 'var(--border-mid)' }} />
+
+          {/* Clock */}
+          <span style={{
+            fontFamily: 'var(--font-mono)',
+            fontSize: 12,
+            color: 'var(--text-dim)',
+            letterSpacing: '0.08em',
+          }}>
             {currentTime}
           </span>
         </div>
-      </div>
+      </header>
 
-      {/* ── Main grid ── */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: '280px 1fr',
-          gridTemplateRows: 'auto 1fr',
-          gap: 12,
-          minHeight: 'calc(100vh - 120px)',
-        }}
-      >
-        {/* ══ LEFT COLUMN ══ */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {/* ══ MAIN GRID ══ */}
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: '300px 1fr',
+        gap: 10,
+        flex: 1,
+        minHeight: 0,
+      }}>
 
-          {/* Hero Zone */}
+        {/* ── LEFT COLUMN ── */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+
+          {/* Operator panel */}
           <div
-            className="pixel-border pixel-border-cyan scanlines"
-            style={{
-              backgroundColor: 'var(--bg-panel)',
-              padding: '16px',
-              position: 'relative',
-            }}
+            className="arc-panel arc-panel-accent arc-scanlines arc-noise"
+            style={{ padding: '16px' }}
           >
-            <div className="section-header">◈ Hero Zone</div>
-
-            {/* Avatar name plate */}
-            <div
-              style={{
-                marginBottom: 12,
-                padding: '4px 8px',
-                backgroundColor: '#0d0d1a',
-                border: '1px solid var(--border-color)',
-                display: 'inline-block',
-              }}
-            >
-              <span style={{ fontSize: 7, color: '#ffd700', fontFamily: 'monospace' }}>
-                ★ HERO_001 ★
+            {/* Panel header */}
+            <div className="arc-section-header">
+              <span style={{
+                fontFamily: 'var(--font-ui)',
+                fontWeight: 700,
+                fontSize: 11,
+                letterSpacing: '0.2em',
+                color: 'var(--text-secondary)',
+                textTransform: 'uppercase',
+              }}>
+                Operator Status
               </span>
+              <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Radio size={10} style={{ color: 'var(--accent)' }} />
+                <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--accent)' }}>
+                  ONLINE
+                </span>
+              </div>
             </div>
 
             <PixelAvatar
@@ -393,274 +393,212 @@ export default function PixelQuestDashboard() {
               level={level}
               onAnimationEnd={() => {}}
             />
-
-            {/* Stats */}
-            <div
-              style={{
-                marginTop: 16,
-                padding: '8px',
-                backgroundColor: '#0d0d1a',
-                border: '1px solid var(--border-color)',
-              }}
-            >
-              <div style={{ fontSize: 6, color: 'var(--text-dim)', fontFamily: 'monospace', marginBottom: 4 }}>
-                HERO STATS
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4 }}>
-                {[
-                  { label: 'QUESTS', value: tasks.length, color: 'var(--accent-cyan)' },
-                  { label: 'DONE', value: tasks.filter((t) => t.completed).length, color: 'var(--accent-green)' },
-                  { label: 'ACTIVE', value: pendingTasks, color: '#f87171' },
-                  { label: 'LEVEL', value: level, color: '#ffd700' },
-                ].map(({ label, value, color }) => (
-                  <div key={label} style={{ textAlign: 'center' }}>
-                    <div style={{ fontSize: 10, color, fontFamily: 'monospace' }}>{value}</div>
-                    <div style={{ fontSize: 5, color: 'var(--text-dim)', fontFamily: 'monospace' }}>{label}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
           </div>
 
-          {/* Info panel */}
-          <div
-            className="pixel-border"
-            style={{
-              backgroundColor: 'var(--bg-panel)',
-              padding: '12px',
-              flex: 1,
-            }}
-          >
-            <div className="section-header">◈ Status Log</div>
+          {/* Mission stats */}
+          <div className="arc-panel" style={{ padding: '14px' }}>
+            <div className="arc-section-header">
+              <span style={{
+                fontFamily: 'var(--font-ui)',
+                fontWeight: 700,
+                fontSize: 11,
+                letterSpacing: '0.2em',
+                color: 'var(--text-secondary)',
+                textTransform: 'uppercase',
+              }}>
+                Mission Data
+              </span>
+            </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {/* Stat grid */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 14 }}>
               {[
-                { icon: '🎤', text: speechSupported ? 'Mic: ONLINE' : 'Mic: NO API', color: speechSupported ? 'var(--accent-green)' : '#f87171' },
-                { icon: '🤖', text: 'AI: MOCK MODE', color: '#f59e0b' },
-                { icon: '⚔', text: `Quests: ${tasks.length}`, color: 'var(--accent-cyan)' },
-                { icon: '⭐', text: `Total XP: ${xp}`, color: '#ffd700' },
-              ].map(({ icon, text, color }, i) => (
-                <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                  <span style={{ fontSize: 10 }}>{icon}</span>
-                  <span style={{ fontSize: 7, color, fontFamily: 'monospace' }}>{text}</span>
+                { label: 'OBJECTIVES', value: tasks.length,                               color: 'var(--text-primary)' },
+                { label: 'SECURED',    value: tasks.filter(t => t.completed).length,       color: 'var(--status-ok)'   },
+                { label: 'ACTIVE',     value: pending,                                     color: pending > 0 ? 'var(--status-danger)' : 'var(--text-dim)' },
+                { label: 'RANK',       value: `LVL ${level}`,                              color: 'var(--accent)'      },
+              ].map(({ label, value, color }) => (
+                <div
+                  key={label}
+                  style={{
+                    backgroundColor: 'var(--bg-void)',
+                    border: '1px solid var(--border-dim)',
+                    padding: '8px 10px',
+                  }}
+                >
+                  <div style={{
+                    fontFamily: 'var(--font-mono)',
+                    fontSize: 16,
+                    fontWeight: 700,
+                    color,
+                    lineHeight: 1,
+                    marginBottom: 4,
+                  }}>
+                    {value}
+                  </div>
+                  <div style={{
+                    fontFamily: 'var(--font-mono)',
+                    fontSize: 8,
+                    color: 'var(--text-dim)',
+                    letterSpacing: '0.1em',
+                  }}>
+                    {label}
+                  </div>
                 </div>
               ))}
             </div>
 
-            {/* Keyboard shortcut hints */}
-            <div
-              style={{
-                marginTop: 12,
-                padding: '8px',
-                backgroundColor: '#0d0d1a',
-                border: '1px dashed #2a2a4a',
-              }}
-            >
-              <div style={{ fontSize: 6, color: 'var(--text-dim)', fontFamily: 'monospace', lineHeight: 2 }}>
-                TIPS:<br />
-                • Klik mic voor spraak<br />
-                • Klik &quot;Verwerk&quot; voor taken<br />
-                • Checkbox = +XP!
-              </div>
+            {/* System checklist */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {[
+                { label: 'INTEL ENGINE',   ok: true,             value: 'MOCK AI' },
+                { label: 'AUDIO FEED',     ok: speechSupported,  value: speechSupported ? 'READY' : 'NO API' },
+                { label: 'OBJECTIVES',     ok: tasks.length > 0, value: `${tasks.length} LOADED` },
+                { label: 'XP TRACKER',     ok: true,             value: `${xp} TOTAL` },
+              ].map(({ label, ok, value }) => (
+                <div key={label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--text-dim)', letterSpacing: '0.08em' }}>
+                    {label}
+                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                    <div style={{
+                      width: 4, height: 4,
+                      borderRadius: '50%',
+                      backgroundColor: ok ? 'var(--status-ok)' : 'var(--status-danger)',
+                    }} />
+                    <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: ok ? 'var(--teal)' : 'var(--status-danger)' }}>
+                      {value}
+                    </span>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </div>
 
-        {/* ══ RIGHT COLUMN ══ */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {/* ── RIGHT COLUMN ── */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, minHeight: 0 }}>
 
-          {/* Chaos Zone */}
+          {/* Intel input — Chaos Zone */}
           <div
-            className={`pixel-border ${isListening ? 'pixel-border-yellow' : 'pixel-border-cyan'} scanlines`}
-            style={{
-              backgroundColor: 'var(--bg-panel)',
-              padding: '16px',
-              position: 'relative',
-            }}
+            className={`arc-panel arc-scanlines ${isListening ? 'arc-panel-accent' : ''}`}
+            style={{ padding: '16px' }}
           >
-            <div className="section-header">◈ Chaos Zone</div>
+            <div className="arc-section-header">
+              <span style={{
+                fontFamily: 'var(--font-ui)',
+                fontWeight: 700,
+                fontSize: 11,
+                letterSpacing: '0.2em',
+                color: 'var(--text-secondary)',
+                textTransform: 'uppercase',
+              }}>
+                Intel Input
+              </span>
+              <span style={{
+                marginLeft: 'auto',
+                fontFamily: 'var(--font-mono)',
+                fontSize: 9,
+                color: 'var(--text-dim)',
+              }}>
+                {dumpText.length} CH / {dumpText.trim().split(/\s+/).filter(Boolean).length} WD
+              </span>
+            </div>
 
             {/* Textarea */}
             <textarea
-              ref={textareaRef}
               value={dumpText}
-              onChange={(e) => setDumpText(e.target.value)}
-              placeholder={`Dump al je gedachten hier...\n\nBijv: "Ik moet dringend de rekeningen betalen, ook moet ik Tom bellen over het project, misschien ooit eens beginnen met sporten, en vandaag nog die email sturen naar de baas..."`}
-              rows={8}
+              onChange={e => setDumpText(e.target.value)}
+              rows={7}
+              placeholder={`Enter field intel here...\n\nExample: "Need to urgently call HQ about the project deadline, also pay the invoices today, maybe someday start training again, and send that report to the commander..."`}
               style={{
-                width: '100%',
-                backgroundColor: '#0a0a18',
-                color: 'var(--text-primary)',
-                border: `2px solid ${isListening ? 'var(--accent-yellow)' : 'var(--border-color)'}`,
-                padding: '12px',
-                outline: 'none',
-                fontSize: 10,
-                lineHeight: 1.8,
-                fontFamily: "'Press Start 2P', monospace",
-                boxShadow: isListening ? 'inset 0 0 20px rgba(255, 215, 0, 0.1)' : 'inset 0 0 10px rgba(0,0,0,0.5)',
-                transition: 'border-color 0.3s, box-shadow 0.3s',
+                borderColor: isListening ? 'var(--status-warn)' : undefined,
+                marginBottom: 12,
               }}
             />
 
-            {/* Character count */}
-            <div style={{ textAlign: 'right', fontSize: 6, color: 'var(--text-dim)', fontFamily: 'monospace', marginTop: 4, marginBottom: 12 }}>
-              {dumpText.length} CHARS | {dumpText.trim().split(/\s+/).filter(Boolean).length} WORDS
-            </div>
+            {/* Active listen indicator */}
+            {isListening && (
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '6px 12px',
+                backgroundColor: 'rgba(200, 74, 58, 0.08)',
+                border: '1px solid rgba(200, 74, 58, 0.3)',
+                marginBottom: 12,
+              }}>
+                <div
+                  className="anim-mic-ring"
+                  style={{
+                    width: 7, height: 7,
+                    borderRadius: '50%',
+                    backgroundColor: 'var(--status-danger)',
+                    flexShrink: 0,
+                  }}
+                />
+                <span style={{
+                  fontFamily: 'var(--font-mono)',
+                  fontSize: 10,
+                  color: 'var(--status-danger)',
+                  letterSpacing: '0.1em',
+                }}>
+                  RECORDING — CLICK MIC TO STOP
+                </span>
+              </div>
+            )}
 
-            {/* Buttons row */}
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            {/* Action buttons */}
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+
               {/* Mic button */}
               {speechSupported ? (
                 <button
                   onClick={toggleListening}
-                  className="pixel-btn animate-mic-pulse"
-                  style={{
-                    padding: '10px 16px',
-                    backgroundColor: isListening ? 'rgba(255, 68, 68, 0.2)' : 'rgba(234, 179, 8, 0.1)',
-                    borderColor: isListening ? 'var(--accent-red)' : '#f59e0b',
-                    color: isListening ? 'var(--accent-red)' : '#f59e0b',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    animation: isListening ? 'micPulse 1s ease-in-out infinite' : 'none',
-                    boxShadow: isListening
-                      ? '0 0 0 0 rgba(255, 68, 68, 0.7), 2px 2px 0 #000'
-                      : '2px 2px 0 #000',
-                  }}
+                  className={`arc-btn ${isListening ? 'arc-btn-danger' : 'arc-btn-secondary'}`}
                 >
                   {isListening ? <MicOff size={14} /> : <Mic size={14} />}
-                  <span>{isListening ? 'STOP MIC' : 'DICTATIE'}</span>
+                  {isListening ? 'STOP FEED' : 'AUDIO FEED'}
                 </button>
               ) : (
-                <button
-                  disabled
-                  className="pixel-btn"
-                  style={{
-                    padding: '10px 16px',
-                    backgroundColor: 'rgba(74, 74, 106, 0.2)',
-                    borderColor: '#4a4a6a',
-                    color: '#4a4a6a',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    cursor: 'not-allowed',
-                    boxShadow: '2px 2px 0 #000',
-                  }}
-                >
-                  <MicOff size={14} />
-                  <span>GEEN MIC</span>
+                <button disabled className="arc-btn arc-btn-secondary">
+                  <MicOff size={14} /> NO MIC API
                 </button>
               )}
 
               {/* Process button */}
               <button
-                onClick={processChaos}
+                onClick={processIntel}
                 disabled={isProcessing || !dumpText.trim()}
-                className="pixel-btn"
-                style={{
-                  padding: '10px 20px',
-                  backgroundColor: isProcessing
-                    ? 'rgba(74, 74, 106, 0.2)'
-                    : dumpText.trim()
-                    ? 'rgba(0, 255, 255, 0.1)'
-                    : 'rgba(74, 74, 106, 0.1)',
-                  borderColor: isProcessing
-                    ? '#4a4a6a'
-                    : dumpText.trim()
-                    ? 'var(--accent-cyan)'
-                    : '#4a4a6a',
-                  color: isProcessing
-                    ? '#4a4a6a'
-                    : dumpText.trim()
-                    ? 'var(--accent-cyan)'
-                    : '#4a4a6a',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  cursor: isProcessing || !dumpText.trim() ? 'not-allowed' : 'pointer',
-                  boxShadow: dumpText.trim() && !isProcessing
-                    ? '2px 2px 0 #000, 0 0 15px rgba(0, 255, 255, 0.3)'
-                    : '2px 2px 0 #000',
-                  flex: 1,
-                  justifyContent: 'center',
-                  textShadow: dumpText.trim() && !isProcessing ? '0 0 10px #00ffff' : 'none',
-                }}
+                className="arc-btn arc-btn-primary"
+                style={{ flex: 1, justifyContent: 'center' }}
               >
-                {isProcessing ? (
-                  <>
-                    <RefreshCw size={14} style={{ animation: 'spin 1s linear infinite' }} />
-                    <span>VERWERKEN...</span>
-                  </>
-                ) : (
-                  <>
-                    <Zap size={14} />
-                    <span>⚡ VERWERK CHAOS</span>
-                  </>
-                )}
+                {isProcessing
+                  ? <><Zap size={14} style={{ animation: 'spin 1s linear infinite' }} /> PROCESSING...</>
+                  : <><Zap size={14} /> PROCESS INTEL</>
+                }
               </button>
 
               {/* Clear button */}
               {(tasks.length > 0 || dumpText) && (
                 <button
                   onClick={clearAll}
-                  className="pixel-btn"
-                  style={{
-                    padding: '10px 12px',
-                    backgroundColor: 'rgba(139, 0, 0, 0.1)',
-                    borderColor: '#7f1d1d',
-                    color: '#ef4444',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    boxShadow: '2px 2px 0 #000',
-                    fontSize: 7,
-                  }}
+                  className="arc-btn arc-btn-danger"
                 >
-                  <Volume2 size={12} />
-                  RESET
+                  <RotateCcw size={13} /> WIPE
                 </button>
               )}
             </div>
-
-            {/* Listening indicator */}
-            {isListening && (
-              <div
-                style={{
-                  marginTop: 10,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  padding: '6px 10px',
-                  backgroundColor: 'rgba(255, 68, 68, 0.1)',
-                  border: '1px solid rgba(255, 68, 68, 0.4)',
-                }}
-              >
-                <div
-                  style={{
-                    width: 8,
-                    height: 8,
-                    borderRadius: '50%',
-                    backgroundColor: '#ff4444',
-                    animation: 'micPulse 1s ease-in-out infinite',
-                    boxShadow: '0 0 6px #ff4444',
-                  }}
-                />
-                <span style={{ fontSize: 7, color: '#ef4444', fontFamily: 'monospace' }}>
-                  REC • SPREEK NU... KLIK NOGMAALS OM TE STOPPEN
-                </span>
-              </div>
-            )}
           </div>
 
-          {/* Quest Log */}
+          {/* Objective Log */}
           <div
-            className={`pixel-border ${pendingTasks > 0 ? 'pixel-border-red' : ''} scanlines`}
+            className={`arc-panel arc-scanlines ${pending > 0 ? 'arc-panel-danger' : ''}`}
             style={{
-              backgroundColor: 'var(--bg-panel)',
               padding: '16px',
-              position: 'relative',
               flex: 1,
-              minHeight: 300,
+              overflowY: 'auto',
+              minHeight: 200,
             }}
           >
             <QuestLog
@@ -672,20 +610,21 @@ export default function PixelQuestDashboard() {
         </div>
       </div>
 
-      {/* ── Footer ── */}
-      <div style={{ textAlign: 'center', marginTop: 12, padding: '8px' }}>
-        <span style={{ fontSize: 6, color: '#2a2a4a', fontFamily: 'monospace' }}>
-          PIXEL QUEST BRAIN DUMP v1.0 | MOCK AI ENGINE | PRESS START 2P FONT | ©2026
+      {/* ══ FOOTER ══ */}
+      <footer style={{
+        borderTop: '1px solid var(--border-dim)',
+        paddingTop: 8,
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+      }}>
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 8, color: 'var(--text-dim)', letterSpacing: '0.1em' }}>
+          BRAIN DUMP // FIELD INTEL SYSTEM // ARC RAIDERS EDITION v2.0
         </span>
-      </div>
-
-      {/* CSS for spin animation */}
-      <style jsx global>{`
-        @keyframes spin {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
-        }
-      `}</style>
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 8, color: 'var(--text-dim)', letterSpacing: '0.1em' }}>
+          MOCK AI ENGINE ACTIVE
+        </span>
+      </footer>
     </div>
   );
 }

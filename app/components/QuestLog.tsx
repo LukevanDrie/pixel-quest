@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { CheckSquare, Trash2, Swords, Shield, Zap, Star } from 'lucide-react';
+import { useState } from 'react';
+import { Trash2, ChevronRight, AlertTriangle, Minus, ArrowUp } from 'lucide-react';
 
 export interface Task {
   id: string;
@@ -20,34 +20,39 @@ interface QuestLogProps {
 
 const PRIORITY_CONFIG = {
   HIGH: {
-    color: '#ef4444',
-    bgColor: 'rgba(239, 68, 68, 0.1)',
-    borderColor: 'rgba(239, 68, 68, 0.3)',
-    icon: Swords,
-    label: '!!!',
+    color: 'var(--status-danger)',
+    bgColor: 'rgba(200, 74, 58, 0.06)',
+    borderColor: 'rgba(200, 74, 58, 0.25)',
+    icon: AlertTriangle,
+    label: 'CRITICAL',
+    barClass: 'arc-bar-danger',
   },
   MED: {
-    color: '#f59e0b',
-    bgColor: 'rgba(245, 158, 11, 0.1)',
-    borderColor: 'rgba(245, 158, 11, 0.3)',
-    icon: Shield,
-    label: '!!',
+    color: 'var(--status-warn)',
+    bgColor: 'rgba(200, 160, 58, 0.06)',
+    borderColor: 'rgba(200, 160, 58, 0.2)',
+    icon: ArrowUp,
+    label: 'STANDARD',
+    barClass: 'arc-bar-xp',
   },
   LOW: {
-    color: '#60a5fa',
-    bgColor: 'rgba(96, 165, 250, 0.1)',
-    borderColor: 'rgba(96, 165, 250, 0.3)',
-    icon: Zap,
-    label: '!',
+    color: 'var(--teal)',
+    bgColor: 'rgba(58, 138, 110, 0.05)',
+    borderColor: 'rgba(58, 138, 110, 0.18)',
+    icon: Minus,
+    label: 'OPTIONAL',
+    barClass: 'arc-bar-quest',
   },
 };
 
 function TaskItem({
   task,
+  index,
   onToggle,
   onDelete,
 }: {
   task: Task;
+  index: number;
   onToggle: () => void;
   onDelete: () => void;
 }) {
@@ -58,257 +63,346 @@ function TaskItem({
   const handleToggle = () => {
     if (!task.completed) {
       setFlash(true);
-      setTimeout(() => setFlash(false), 600);
+      setTimeout(() => setFlash(false), 500);
     }
     onToggle();
   };
 
   return (
     <div
+      className="anim-fadein"
       style={{
         backgroundColor: flash
-          ? 'rgba(68, 255, 68, 0.2)'
+          ? 'rgba(74, 170, 110, 0.12)'
           : task.completed
-          ? 'rgba(255,255,255,0.02)'
+          ? 'transparent'
           : config.bgColor,
-        border: `2px solid ${task.completed ? '#2a2a4a' : config.borderColor}`,
+        border: `1px solid ${task.completed ? 'var(--border-dim)' : config.borderColor}`,
         padding: '10px 12px',
-        marginBottom: 6,
-        transition: 'all 0.3s ease',
-        opacity: task.completed ? 0.5 : 1,
+        marginBottom: 4,
+        transition: 'background-color 0.3s, border-color 0.3s, opacity 0.3s',
+        opacity: task.completed ? 0.4 : 1,
         position: 'relative',
-        boxShadow: task.completed ? 'none' : `2px 2px 0 #000`,
+        // Clipped corner on top-right
+        clipPath: task.completed
+          ? 'none'
+          : 'polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%)',
       }}
     >
-      <div className="flex items-start gap-3">
+      {/* Priority accent line on left edge */}
+      {!task.completed && (
+        <div style={{
+          position: 'absolute',
+          left: 0, top: 0, bottom: 0,
+          width: 2,
+          backgroundColor: config.color,
+        }} />
+      )}
+
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, paddingLeft: 4 }}>
+
+        {/* Index number */}
+        <span style={{
+          fontFamily: 'var(--font-mono)',
+          fontSize: 9,
+          color: 'var(--text-dim)',
+          paddingTop: 2,
+          minWidth: 16,
+          flexShrink: 0,
+        }}>
+          {String(index + 1).padStart(2, '0')}
+        </span>
+
         {/* Checkbox */}
         <input
           type="checkbox"
           checked={task.completed}
           onChange={handleToggle}
-          style={{ marginTop: 2 }}
+          style={{ marginTop: 3 }}
         />
 
         {/* Priority icon */}
-        <Icon
-          size={12}
-          style={{ color: config.color, flexShrink: 0, marginTop: 2 }}
-        />
+        <Icon size={11} style={{ color: config.color, flexShrink: 0, marginTop: 3 }} />
 
-        {/* Task text */}
-        <div className="flex-1 min-w-0">
-          <span
-            style={{
-              fontSize: 9,
-              color: task.completed ? 'var(--text-dim)' : 'var(--text-primary)',
-              fontFamily: 'monospace',
-              lineHeight: 1.6,
-              textDecoration: task.completed ? 'line-through' : 'none',
-              wordBreak: 'break-word',
-            }}
-          >
+        {/* Task content */}
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <span style={{
+            fontFamily: 'var(--font-ui)',
+            fontWeight: task.completed ? 400 : 600,
+            fontSize: 13,
+            color: task.completed ? 'var(--text-dim)' : 'var(--text-primary)',
+            textDecoration: task.completed ? 'line-through' : 'none',
+            lineHeight: 1.4,
+            display: 'block',
+            wordBreak: 'break-word',
+          }}>
             {task.text}
           </span>
-          <div className="flex gap-2 mt-1 flex-wrap">
-            <span
-              style={{
-                fontSize: 6,
-                color: config.color,
-                fontFamily: 'monospace',
-                letterSpacing: '0.05em',
-              }}
-            >
-              [{task.priority}]
+
+          {/* Tags row */}
+          <div style={{ display: 'flex', gap: 8, marginTop: 4, flexWrap: 'wrap', alignItems: 'center' }}>
+            <span style={{
+              fontFamily: 'var(--font-mono)',
+              fontSize: 9,
+              color: config.color,
+              letterSpacing: '0.1em',
+            }}>
+              {config.label}
             </span>
             {task.category && (
-              <span
-                style={{
-                  fontSize: 6,
+              <>
+                <ChevronRight size={8} style={{ color: 'var(--text-dim)' }} />
+                <span style={{
+                  fontFamily: 'var(--font-mono)',
+                  fontSize: 9,
                   color: 'var(--text-dim)',
-                  fontFamily: 'monospace',
-                }}
-              >
-                {task.category}
-              </span>
+                  letterSpacing: '0.08em',
+                }}>
+                  {task.category}
+                </span>
+              </>
             )}
           </div>
         </div>
 
         {/* XP reward */}
-        <div className="flex items-center gap-1 flex-shrink-0">
-          <Star size={8} style={{ color: '#ffd700' }} />
-          <span style={{ fontSize: 7, color: '#ffd700', fontFamily: 'monospace' }}>
-            {task.xpReward}
+        <div style={{
+          flexShrink: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'flex-end',
+          gap: 2,
+        }}>
+          <span style={{
+            fontFamily: 'var(--font-mono)',
+            fontSize: 10,
+            color: task.completed ? 'var(--text-dim)' : 'var(--accent)',
+          }}>
+            +{task.xpReward}
+          </span>
+          <span style={{
+            fontFamily: 'var(--font-mono)',
+            fontSize: 8,
+            color: 'var(--text-dim)',
+            letterSpacing: '0.08em',
+          }}>
+            XP
           </span>
         </div>
 
-        {/* Delete button */}
+        {/* Delete */}
         <button
           onClick={onDelete}
           style={{
             background: 'none',
             border: 'none',
             cursor: 'pointer',
-            color: '#4a4a6a',
-            padding: 2,
+            color: 'var(--border-bright)',
+            padding: '2px 4px',
             display: 'flex',
             alignItems: 'center',
             flexShrink: 0,
+            transition: 'color 0.15s',
           }}
-          onMouseEnter={(e) => (e.currentTarget.style.color = '#ef4444')}
-          onMouseLeave={(e) => (e.currentTarget.style.color = '#4a4a6a')}
+          onMouseEnter={e => (e.currentTarget.style.color = 'var(--status-danger)')}
+          onMouseLeave={e => (e.currentTarget.style.color = 'var(--border-bright)')}
         >
-          <Trash2 size={10} />
+          <Trash2 size={11} />
         </button>
       </div>
-
-      {/* Completion overlay effect */}
-      {task.completed && (
-        <div
-          style={{
-            position: 'absolute',
-            top: '50%',
-            left: 0,
-            right: 0,
-            height: 1,
-            backgroundColor: 'var(--text-dim)',
-            pointerEvents: 'none',
-          }}
-        />
-      )}
     </div>
   );
 }
 
 export default function QuestLog({ tasks, onToggleTask, onDeleteTask }: QuestLogProps) {
-  const completedCount = tasks.filter((t) => t.completed).length;
-  const totalCount = tasks.length;
-  const allDone = totalCount > 0 && completedCount === totalCount;
+  const completed = tasks.filter(t => t.completed).length;
+  const total     = tasks.length;
+  const allDone   = total > 0 && completed === total;
+  const pct       = total > 0 ? (completed / total) * 100 : 0;
+
+  const activeTasks = tasks
+    .filter(t => !t.completed)
+    .sort((a, b) => {
+      const order = { HIGH: 0, MED: 1, LOW: 2 };
+      return order[a.priority] - order[b.priority];
+    });
+
+  const doneTasks = tasks.filter(t => t.completed);
 
   return (
     <div>
-      {/* Header */}
-      <div className="flex justify-between items-center mb-3">
-        <span className="section-header" style={{ marginBottom: 0, borderBottom: 'none' }}>
-          ⚔ Quest Log
+      {/* Section header */}
+      <div className="arc-section-header">
+        <span style={{
+          fontFamily: 'var(--font-ui)',
+          fontWeight: 700,
+          fontSize: 12,
+          letterSpacing: '0.2em',
+          color: 'var(--text-secondary)',
+          textTransform: 'uppercase',
+        }}>
+          Objective Log
         </span>
-        {totalCount > 0 && (
-          <span style={{ fontSize: 7, color: 'var(--text-dim)', fontFamily: 'monospace' }}>
-            {completedCount}/{totalCount} COMPLETE
+        {total > 0 && (
+          <span style={{
+            marginLeft: 'auto',
+            fontFamily: 'var(--font-mono)',
+            fontSize: 10,
+            color: allDone ? 'var(--status-ok)' : 'var(--text-dim)',
+          }}>
+            {completed}/{total}
           </span>
         )}
       </div>
 
       {/* Progress bar */}
-      {totalCount > 0 && (
+      {total > 0 && (
+        <div style={{ marginBottom: 14 }}>
+          <div className="arc-bar-track" style={{ height: 4 }}>
+            <div
+              className={`arc-bar-fill ${allDone ? 'arc-bar-quest' : 'arc-bar-xp'}`}
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* All-clear banner */}
+      {allDone && (
         <div
+          className="anim-fadein"
           style={{
-            height: 6,
-            backgroundColor: '#0d0d1a',
-            border: '1px solid var(--border-color)',
             marginBottom: 12,
-            overflow: 'hidden',
+            padding: '10px 14px',
+            backgroundColor: 'rgba(74, 170, 110, 0.08)',
+            border: '1px solid rgba(74, 170, 110, 0.3)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
           }}
         >
-          <div
-            className="xp-bar-fill"
-            style={{
-              height: '100%',
-              width: `${(completedCount / totalCount) * 100}%`,
-              backgroundColor: allDone ? '#44ff44' : '#3b82f6',
-            }}
-          />
+          <div style={{ width: 6, height: 6, borderRadius: '50%', backgroundColor: 'var(--status-ok)', flexShrink: 0 }} />
+          <span style={{
+            fontFamily: 'var(--font-ui)',
+            fontWeight: 700,
+            fontSize: 12,
+            letterSpacing: '0.16em',
+            color: 'var(--status-ok)',
+            textTransform: 'uppercase',
+          }}>
+            All objectives complete — extraction ready
+          </span>
         </div>
       )}
 
       {/* Empty state */}
       {tasks.length === 0 && (
-        <div
-          style={{
-            textAlign: 'center',
-            padding: '40px 20px',
+        <div style={{
+          padding: '36px 20px',
+          textAlign: 'center',
+          borderTop: '1px solid var(--border-dim)',
+          borderBottom: '1px solid var(--border-dim)',
+        }}>
+          <div style={{
+            fontFamily: 'var(--font-ui)',
+            fontWeight: 600,
+            fontSize: 12,
+            letterSpacing: '0.18em',
             color: 'var(--text-dim)',
-          }}
-        >
-          <div style={{ fontSize: 24, marginBottom: 12, opacity: 0.3 }}>📜</div>
-          <div style={{ fontSize: 8, fontFamily: 'monospace', lineHeight: 2 }}>
-            NO QUESTS ACTIVE
+            textTransform: 'uppercase',
+            marginBottom: 8,
+          }}>
+            No active objectives
           </div>
-          <div style={{ fontSize: 7, fontFamily: 'monospace', marginTop: 8, opacity: 0.6 }}>
-            Dump your thoughts above
-          </div>
-          <div style={{ fontSize: 7, fontFamily: 'monospace', opacity: 0.6 }}>
-            to generate quests
-          </div>
-        </div>
-      )}
-
-      {/* All done state */}
-      {allDone && (
-        <div
-          style={{
-            textAlign: 'center',
-            padding: '12px',
-            marginBottom: 12,
-            backgroundColor: 'rgba(68, 255, 68, 0.1)',
-            border: '2px solid rgba(68, 255, 68, 0.4)',
-            fontFamily: 'monospace',
-          }}
-        >
-          <div style={{ fontSize: 9, color: '#44ff44' }}>★ ALL QUESTS COMPLETE ★</div>
-          <div style={{ fontSize: 7, color: 'var(--text-dim)', marginTop: 4 }}>
-            Hero status achieved!
+          <div style={{
+            fontFamily: 'var(--font-mono)',
+            fontSize: 10,
+            color: 'var(--text-dim)',
+          }}>
+            Submit intel to generate mission tasks
           </div>
         </div>
       )}
 
-      {/* Task list */}
-      <div>
-        {/* Active tasks first */}
-        {tasks
-          .filter((t) => !t.completed)
-          .sort((a, b) => {
-            const order = { HIGH: 0, MED: 1, LOW: 2 };
-            return order[a.priority] - order[b.priority];
-          })
-          .map((task) => (
-            <TaskItem
-              key={task.id}
-              task={task}
-              onToggle={() => onToggleTask(task.id)}
-              onDelete={() => onDeleteTask(task.id)}
-            />
-          ))}
+      {/* Active tasks */}
+      {activeTasks.map((task, i) => (
+        <TaskItem
+          key={task.id}
+          task={task}
+          index={i}
+          onToggle={() => onToggleTask(task.id)}
+          onDelete={() => onDeleteTask(task.id)}
+        />
+      ))}
 
-        {/* Completed tasks */}
-        {tasks.filter((t) => t.completed).map((task) => (
-          <TaskItem
-            key={task.id}
-            task={task}
-            onToggle={() => onToggleTask(task.id)}
-            onDelete={() => onDeleteTask(task.id)}
-          />
-        ))}
-      </div>
-
-      {/* Stats footer */}
-      {tasks.length > 0 && (
-        <div
-          style={{
-            marginTop: 12,
-            paddingTop: 8,
-            borderTop: '1px solid var(--border-color)',
-            display: 'flex',
-            justifyContent: 'space-between',
-          }}
-        >
-          <span style={{ fontSize: 6, color: 'var(--text-dim)', fontFamily: 'monospace' }}>
-            HIGH: {tasks.filter((t) => t.priority === 'HIGH').length} |
-            MED: {tasks.filter((t) => t.priority === 'MED').length} |
-            LOW: {tasks.filter((t) => t.priority === 'LOW').length}
+      {/* Divider between active and done */}
+      {doneTasks.length > 0 && activeTasks.length > 0 && (
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          margin: '10px 0',
+        }}>
+          <div style={{ flex: 1, height: 1, backgroundColor: 'var(--border-dim)' }} />
+          <span style={{
+            fontFamily: 'var(--font-mono)',
+            fontSize: 9,
+            color: 'var(--text-dim)',
+            letterSpacing: '0.1em',
+            flexShrink: 0,
+          }}>
+            COMPLETED
           </span>
-          <span style={{ fontSize: 6, color: '#ffd700', fontFamily: 'monospace' }}>
-            +{tasks.filter((t) => t.completed).reduce((sum, t) => sum + t.xpReward, 0)} XP earned
+          <div style={{ flex: 1, height: 1, backgroundColor: 'var(--border-dim)' }} />
+        </div>
+      )}
+
+      {/* Completed tasks */}
+      {doneTasks.map((task, i) => (
+        <TaskItem
+          key={task.id}
+          task={task}
+          index={activeTasks.length + i}
+          onToggle={() => onToggleTask(task.id)}
+          onDelete={() => onDeleteTask(task.id)}
+        />
+      ))}
+
+      {/* Footer stats */}
+      {tasks.length > 0 && (
+        <div style={{
+          marginTop: 12,
+          paddingTop: 10,
+          borderTop: '1px solid var(--border-dim)',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+        }}>
+          <div style={{ display: 'flex', gap: 12 }}>
+            {(['HIGH', 'MED', 'LOW'] as const).map(p => (
+              <div key={p} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                <div style={{
+                  width: 4, height: 4,
+                  borderRadius: '50%',
+                  backgroundColor: PRIORITY_CONFIG[p].color,
+                  flexShrink: 0,
+                }} />
+                <span style={{
+                  fontFamily: 'var(--font-mono)',
+                  fontSize: 9,
+                  color: 'var(--text-dim)',
+                }}>
+                  {tasks.filter(t => t.priority === p).length}
+                </span>
+              </div>
+            ))}
+          </div>
+          <span style={{
+            fontFamily: 'var(--font-mono)',
+            fontSize: 9,
+            color: 'var(--accent)',
+          }}>
+            +{doneTasks.reduce((s, t) => s + t.xpReward, 0)} XP SECURED
           </span>
         </div>
       )}
